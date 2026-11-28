@@ -5,7 +5,7 @@ import tempfile
 from pathlib import Path
 from urllib.parse import urlparse
 
-from flask import Flask, jsonify, request, send_file, after_this_request
+from flask import Flask, jsonify, request, send_file, after_this_request, render_template
 import yt_dlp
 
 app = Flask(__name__)
@@ -41,11 +41,7 @@ def valid_youtube_url(value):
 
 @app.get("/")
 def home():
-    return jsonify({
-        "service": "SSC Navigator YouTube Metadata API",
-        "status": "online",
-        "endpoints": ["/health", "/info", "/download"]
-    })
+    return render_template("index.html")
 
 
 @app.get("/health")
@@ -55,9 +51,6 @@ def health():
 
 @app.post("/info")
 def info():
-    auth_error = check_api_key()
-    if auth_error:
-        return auth_error
 
     data = request.get_json(silent=True) or {}
     url = data.get("url")
