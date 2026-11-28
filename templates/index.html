@@ -1,1 +1,293 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SSC Navigator - YouTube Downloader</title>
 
+<style>
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    padding: 20px;
+    font-family: Arial, sans-serif;
+    background: #f4f6f9;
+}
+
+.container {
+    max-width: 500px;
+    margin: 70px auto;
+    background: white;
+    padding: 25px;
+    border-radius: 10px;
+    box-shadow: 0 2px 12px #ddd;
+}
+
+h2 {
+    text-align: center;
+    color: #0d6efd;
+}
+
+input, select, button {
+    width: 100%;
+    padding: 12px;
+    margin-top: 15px;
+    border-radius: 5px;
+    font-size: 15px;
+}
+
+input, select {
+    border: 1px solid #ccc;
+}
+
+button {
+    border: none;
+    background: #0d6efd;
+    color: white;
+    cursor: pointer;
+}
+
+button:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+#result {
+    display: none;
+    margin-top: 25px;
+}
+
+#thumbnail {
+    width: 100%;
+    border-radius: 7px;
+}
+
+#title {
+    font-size: 18px;
+}
+
+#message {
+    text-align: center;
+    margin-top: 15px;
+}
+
+.error {
+    color: red;
+}
+
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+    <h2>SSC Navigator</h2>
+    <p style="text-align:center;">YouTube Video Downloader</p>
+
+    <input type="url" id="videoUrl"
+    placeholder="Paste YouTube video URL">
+
+    <button id="infoBtn" onclick="getInfo()">Get Info</button>
+
+    <p id="message"></p>
+
+    <div id="result">
+
+        <img id="thumbnail" src="" alt="Video Thumbnail">
+
+        <h3 id="title"></h3>
+
+        <p id="uploader"></p>
+
+        <p id="duration"></p>
+
+        <label>Select Quality</label>
+
+        <select id="quality"></select>
+
+        <button id="downloadBtn" onclick="downloadVideo()">
+            Download Video
+        </button>
+
+    </div>
+
+</div>
+
+<script>
+
+let videoData = null;
+
+async function getInfo() {
+
+    const url = document.getElementById("videoUrl").value.trim();
+
+    if (!url) {
+        showMessage("Please enter YouTube URL.", true);
+        return;
+    }
+
+    const btn = document.getElementById("infoBtn");
+
+    btn.disabled = true;
+    btn.innerText = "Loading...";
+
+    showMessage("Fetching video information...");
+
+    document.getElementById("result").style.display = "none";
+
+    try {
+
+        const response = await fetch("/info", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify({url: url})
+        });
+
+        const data = await response.json();
+
+        if (!response.ok) {
+            throw new Error(data.error || "Something went wrong.");
+        }
+
+        videoData = {url: url};
+
+        document.getElementById("thumbnail").src = data.thumbnail || "";
+        document.getElementById("title").innerText = data.title || "";
+        document.getElementById("uploader").innerText = "Channel: " + (data.uploader || "Unknown");
+
+        const seconds = Number(data.duration_seconds || 0);
+
+        const minutes = Math.floor(seconds / 60);
+        const remainingSeconds = seconds % 60;
+
+        document.getElementById("duration").innerText =
+            "Duration: " + minutes + "m " + remainingSeconds + "s";
+
+        const quality = document.getElementById("quality");
+
+        quality.innerHTML = "";
+
+        data.available_heights
+            .filter(height => [360, 480, 720, 1080].includes(height))
+            .forEach(height => {
+
+                const option = document.createElement("option");
+
+                option.value = height;
+                option.textContent = height + "p";
+
+                quality.appendChild(option);
+
+            });
+
+        if (!quality.options.length) {
+            throw new Error("No supported video quality available.");
+        }
+
+        document.getElementById("result").style.display = "block";
+
+        showMessage("Video information loaded successfully.");
+
+    } catch (error) {
+
+        showMessage(error.message, true);
+
+    } finally {
+
+        btn.disabled = false;
+        btn.innerText = "Get Info";
+
+    }
+
+}
+
+
+async function downloadVideo() {
+
+    if (!videoData) return;
+
+    const btn = document.getElementById("downloadBtn");
+
+    btn.disabled = true;
+    btn.innerText = "Downloading...";
+
+    showMessage("Preparing your video...");
+
+    try {
+
+        const response = await fetch("/download", {
+
+            method: "POST",
+
+            headers: {
+                "Content-Type": "application/json"
+            },
+
+            body: JSON.stringify({
+                url: videoData.url,
+                height: Number(document.getElementById("quality").value)
+            })
+
+        });
+
+        if (!response.ok) {
+
+            const error = await response.json();
+
+            throw new Error(error.error || "Download failed.");
+
+        }
+
+        const blob = await response.blob();
+
+        const downloadUrl = URL.createObjectURL(blob);
+
+        const link = document.createElement("a");
+
+        link.href = downloadUrl;
+        link.download = "youtube-video.mp4";
+
+        document.body.appendChild(link);
+
+        link.click();
+
+        link.remove();
+
+        URL.revokeObjectURL(downloadUrl);
+
+        showMessage("Download started successfully.");
+
+    } catch (error) {
+
+        showMessage(error.message, true);
+
+    } finally {
+
+        btn.disabled = false;
+        btn.innerText = "Download Video";
+
+    }
+
+}
+
+
+function showMessage(message, error = false) {
+
+    const element = document.getElementById("message");
+
+    element.innerText = message;
+
+    element.className = error ? "error" : "";
+
+}
+
+</script>
+
+</body>
+</html>
